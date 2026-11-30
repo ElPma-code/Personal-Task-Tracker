@@ -1,7 +1,6 @@
 # Elyne's tracker
 
-A calm, light-mode task tracker for every semester, in a lilac palette
-(Raven Black, Gothic Plum, Faded Iris, Royal Lilac, Lavender), built from my
+A calm, light-mode task tracker for every semester, in a lilac palette, built from my
 "Task Tracker and Update" Google Sheet.
 
 **Stack:** Next.js 16 (App Router, React 19, TypeScript) · REST API in route handlers · Drizzle ORM on
