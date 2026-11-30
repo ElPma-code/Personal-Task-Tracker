@@ -99,16 +99,27 @@ The Google Sheet was imported once (30 Nov 2026); from here the website is the t
 is `data/tracker.db` on your computer and is not committed to git. Download a backup from Settings now
 and then. **Export CSV** on any folder gives a file that pastes back into Google Sheets.
 
-## Put it online (optional)
+## Put it online
 
-The app is ready for Vercel with a hosted libSQL database from Turso:
+Free hosting on **Vercel**, with the database on **Turso** (hosted SQLite).
 
-1. Create a database: `turso db create tracker`, then get its URL (`turso db show tracker --url`) and a
-   token (`turso db tokens create tracker`).
-2. Point your local `.env` at it for a moment (`DATABASE_URL=libsql://…`, `DATABASE_AUTH_TOKEN=…`) and
-   run `npm run db:migrate && npm run db:seed`, or restore a backup from Settings once it's live.
-3. Import the GitHub repo in Vercel and add the environment variables from `.env.example`
-   (`APP_PASSWORD`, `SESSION_SECRET`, `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, `APP_TIMEZONE`, `ICS_TOKEN`).
+- `vercel.json` runs `npm run db:migrate` before every build, so new tables and columns reach the
+  online database by themselves. It also runs the app in Tokyo (`hnd1`), next to a Turso database in
+  Tokyo. If your database lives somewhere else, change `regions` to the Vercel region nearest to it.
+- Online, the app talks to Turso over HTTPS with the pure-JavaScript libSQL client, so no native
+  module has to load on Vercel. Locally it keeps using the `data/tracker.db` file.
+
+1. **Turso:** create a database named `tracker` in Tokyo, then copy its URL (`libsql://…`) and create a
+   token that never expires. With the CLI: `brew install tursodatabase/tap/turso`, `turso auth signup`,
+   `turso db create tracker`, `turso db show tracker --url`, `turso db tokens create tracker -e never`.
+2. **Vercel:** import this GitHub repo and add these environment variables before the first deploy:
+   `APP_PASSWORD`, `SESSION_SECRET`, `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, `APP_TIMEZONE`, `ICS_TOKEN`.
+   Make new random values for the two secrets with `openssl rand -hex 32`.
+3. **Your data:** run the app locally, open **Settings → Download a backup (.json)**, then sign in to the
+   live site and use **Settings → Restore from a backup file**.
+
+After that, every `git push` to `main` deploys again. The live database is the real one from then
+on; the local file is a separate copy for trying things out.
 
 Once it's online, the calendar-feed link in Settings works as a subscription in Google Calendar
 (Other calendars → From URL) or Apple Calendar (File → New Calendar Subscription).

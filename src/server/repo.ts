@@ -338,19 +338,44 @@ export async function listTrash(): Promise<TrashItem[]> {
   return items.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
 }
 
+/**
+ * Permanently removes folders (with everything inside them) and tasks. Dependent rows are removed here
+ * rather than left to ON DELETE rules, because SQLite applies those only on connections that switched
+ * them on, and a hosted database reached over HTTPS opens a fresh connection for every request.
+ */
+async function hardDelete(folderIds: string[], taskIds: string[]) {
+  const inFolders = folderIds.length
+    ? (await db.select({ id: tasks.id }).from(tasks).where(inArray(tasks.folderId, folderIds))).map((r) => r.id)
+    : [];
+  const doomed = [...new Set([...taskIds, ...inFolders])];
+  if (doomed.length) {
+    await db.update(focusSessions).set({ taskId: null }).where(inArray(focusSessions.taskId, doomed));
+    await db.delete(checklistItems).where(inArray(checklistItems.taskId, doomed));
+    await db.delete(tasks).where(inArray(tasks.id, doomed));
+  }
+  if (folderIds.length) {
+    await db.delete(columns).where(inArray(columns.folderId, folderIds));
+    // one statement, so parent/child references are only checked once it's finished
+    await db.delete(folders).where(inArray(folders.id, folderIds));
+  }
+}
+
 export async function purge(items: { kind: "folder" | "task"; id: string }[] | "all") {
   if (items === "all") {
-    await db.delete(tasks).where(isNotNull(tasks.deletedAt));
-    const dead = await db.select({ id: folders.id }).from(folders).where(isNotNull(folders.deletedAt));
-    if (dead.length) await db.delete(folders).where(inArray(folders.id, dead.map((d) => d.id)));
+    const deadTasks = await db.select({ id: tasks.id }).from(tasks).where(isNotNull(tasks.deletedAt));
+    const deadFolders = await db.select({ id: folders.id }).from(folders).where(isNotNull(folders.deletedAt));
+    const folderIds = new Set<string>();
+    for (const f of deadFolders) for (const id of await descendants(f.id, true)) folderIds.add(id);
+    await hardDelete([...folderIds], deadTasks.map((t) => t.id));
     return { ok: true };
   }
   for (const item of items) {
-    if (item.kind === "task") await db.delete(tasks).where(and(eq(tasks.id, item.id), isNotNull(tasks.deletedAt)));
-    else {
-      const ids = await descendants(item.id, true);
-      await db.delete(tasks).where(inArray(tasks.folderId, ids));
-      await db.delete(folders).where(and(inArray(folders.id, ids), isNotNull(folders.deletedAt)));
+    if (item.kind === "task") {
+      const [t] = await db.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.id, item.id), isNotNull(tasks.deletedAt)));
+      if (t) await hardDelete([], [t.id]);
+    } else {
+      const [f] = await db.select({ id: folders.id }).from(folders).where(and(eq(folders.id, item.id), isNotNull(folders.deletedAt)));
+      if (f) await hardDelete(await descendants(f.id, true), []);
     }
   }
   return { ok: true };
