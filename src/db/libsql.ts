@@ -1,5 +1,5 @@
 import { createClient as createHttpClient, type Client } from "@libsql/client/web";
-import { databaseUrl } from "./url";
+import { databaseAuthToken, databaseUrl } from "./url";
 
 /**
  * Opens the database for both the app and the command-line scripts.
@@ -11,7 +11,7 @@ import { databaseUrl } from "./url";
  */
 export function openLibsql(): Client {
   const url = databaseUrl();
-  const authToken = process.env.DATABASE_AUTH_TOKEN || undefined;
+  const authToken = databaseAuthToken();
   if (url.startsWith("file:")) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- keeps the native module out of hosted deployments
     const { createClient } = require("@libsql/client") as typeof import("@libsql/client");
